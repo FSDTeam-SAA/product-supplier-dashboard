@@ -1,5 +1,4 @@
 import api from "@/lib/api";
-import { BusinessProfile } from "../types";
 
 export const myProfileApi = {
   async getProfile(): Promise<any> {
@@ -7,7 +6,20 @@ export const myProfileApi = {
     return res.data.data;
   },
 
-  async updateProfile(profile: Partial<BusinessProfile>): Promise<any> {
+  /** Upload a new logo or cover photo (multipart, stored on Cloudinary). */
+  async uploadImage(kind: "logo" | "coverPhoto", file: File): Promise<any> {
+    const formData = new FormData();
+    formData.append(kind, file);
+    const res = await api.patch<{ message?: string; data: any }>(
+      "/service-provider/update-my-profile",
+      formData,
+      // The shared client defaults to JSON; let the browser set the multipart boundary.
+      { headers: { "Content-Type": "multipart/form-data" } }
+    );
+    return res.data.data;
+  },
+
+  async updateProfile(profile: Record<string, unknown>): Promise<any> {
     const res = await api.patch<{ message?: string; data: any }>(
       "/service-provider/update-my-profile",
       profile

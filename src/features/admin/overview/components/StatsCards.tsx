@@ -15,7 +15,7 @@ export const statsData = [
   {
     id: "revenue_month",
     title: "Revenue (month)",
-    value: "$8,820",
+    value: "£8,820",
     color: "text-[#8E44AD]", // Purple
   },
   {
@@ -61,8 +61,8 @@ export default function StatsCards({ data }: StatsCardsProps) {
       title: "Revenue (month)",
       value:
         overview?.revenues !== undefined
-          ? `$${Number(overview.revenues).toLocaleString()}`
-          : "$8,820",
+          ? `£${Number(overview.revenues).toLocaleString()}`
+          : "£8,820",
       color: "text-[#8E44AD]",
     },
     {

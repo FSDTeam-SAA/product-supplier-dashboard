@@ -122,7 +122,7 @@ export function CouponManagement() {
                     <td className="px-4 py-3 font-medium">
                       {coupon.discountType === "percentage"
                         ? `${coupon.discountValue}% Off`
-                        : `$${coupon.discountValue} Off`}
+                        : `£${coupon.discountValue} Off`}
                     </td>
                     <td className="px-4 py-3 text-gray-500">{coupon.expiryDate}</td>
                     <td className="px-4 py-3">{coupon.usageCount} times</td>

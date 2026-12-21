@@ -1,345 +1,221 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
-import { Search, Eye, Trash2, X } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import { Search, Eye, X, Loader2 } from "lucide-react";
+import { useOrders, useUpdateOrderStatus } from "../hooks/useOrders";
+import { OrderItem } from "../types";
 
-// ==========================================
-// 1. DATA TYPES & JSON DATA
-// ==========================================
-export type OrderStatus = "Pending" | "Processing" | "Delivered" | "Cancelled" | "Shipping";
+const gbp = (n: number) =>
+  new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" }).format(n || 0);
+const formatDate = (v: string) =>
+  new Date(v).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
-export interface OrderItem {
-  id: string;
-  orderId: string;
-  customer: string;
-  product: string;
-  quantity: number;
-  totalAmount: string;
-  orderDate: string;
-  status: OrderStatus;
-}
+const TABS = ["All", "Processing", "Shipped", "Delivered", "Cancelled"] as const;
+/** What the supplier can move an order to from its current status. */
+const NEXT: Record<OrderItem["fulfillmentStatus"], OrderItem["fulfillmentStatus"][]> = {
+  Processing: ["Shipped", "Delivered", "Cancelled"],
+  Shipped: ["Delivered", "Cancelled"],
+  Delivered: [],
+  Cancelled: [],
+};
 
-export const initialOrdersData: OrderItem[] = [
-  {
-    id: "1",
-    orderId: "ORD-6227",
-    customer: "Roger Kinnaird",
-    product: "Mobile Hoist System",
-    quantity: 2,
-    totalAmount: "$3,600",
-    orderDate: "12 Jan 2025",
-    status: "Pending",
-  },
-  {
-    id: "2",
-    orderId: "ORD-5282",
-    customer: "Phil Pearson",
-    product: "Lightweight Wheelchair",
-    quantity: 5,
-    totalAmount: "$2,364",
-    orderDate: "18 Jan 2025",
-    status: "Cancelled",
-  },
-  {
-    id: "3",
-    orderId: "ORD-1672",
-    customer: "Scott Arnold",
-    product: "Electric Hospital Bed",
-    quantity: 4,
-    totalAmount: "$2,364",
-    orderDate: "20 Jan 2025",
-    status: "Processing",
-  },
-  {
-    id: "4",
-    orderId: "ORD-1279",
-    customer: "Tim Morrell",
-    product: "Folding Walking Frame",
-    quantity: 2,
-    totalAmount: "$2,364",
-    orderDate: "02 Feb 2025",
-    status: "Pending",
-  },
-  {
-    id: "5",
-    orderId: "ORD-9277",
-    customer: "MArk",
-    product: "Adjustable Bath Seat",
-    quantity: 5,
-    totalAmount: "$2,364",
-    orderDate: "10 Feb 2025",
-    status: "Shipping",
-  },
-  {
-    id: "6",
-    orderId: "ORD-6279",
-    customer: "Sam Hayes",
-    product: "Disposable Care Gloves",
-    quantity: 1,
-    totalAmount: "$2,364",
-    orderDate: "10 Feb 2025",
-    status: "Delivered",
-  },
-  {
-    id: "7",
-    orderId: "ORD-1583",
-    customer: "Wayne Gunther",
-    product: "Digital Blood Pressure Monitor",
-    quantity: 4,
-    totalAmount: "$1,200",
-    orderDate: "10 Feb 2025",
-    status: "Processing",
-  },
-  {
-    id: "8",
-    orderId: "ORD-1562",
-    customer: "Jason Jordan",
-    product: "Dementia Activity Kit",
-    quantity: 5,
-    totalAmount: "$18,000",
-    orderDate: "10 Feb 2025",
-    status: "Delivered",
-  },
-];
+const badge = (status: string) => {
+  switch (status) {
+    case "Delivered":
+      return "bg-emerald-50 text-emerald-700 border-emerald-200";
+    case "Shipped":
+      return "bg-sky-50 text-sky-700 border-sky-200";
+    case "Cancelled":
+      return "bg-red-50 text-red-600 border-red-200";
+    default:
+      return "bg-amber-50 text-amber-700 border-amber-200";
+  }
+};
 
-const filterTabs = ["All", "Pending", "Processing", "Delivered", "Cancelled"];
-
-// ==========================================
-// 2. MAIN COMPONENT
-// ==========================================
+/** The supplier's paid marketplace orders (from the API). */
 export default function OrderManagement() {
-  const [orders, setOrders] = useState<OrderItem[]>(initialOrdersData);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [selectedStatus, setSelectedStatus] = useState("All");
-  const [viewingOrder, setViewingOrder] = useState<OrderItem | null>(null);
+  const { data: orders = [], isLoading, isError } = useOrders();
+  const updateStatus = useUpdateOrderStatus();
+  const [search, setSearch] = useState("");
+  const [tab, setTab] = useState<(typeof TABS)[number]>("All");
+  const [viewing, setViewing] = useState<OrderItem | null>(null);
 
-  // Status Badge Styling Helper
-  const getStatusBadgeStyle = (status: OrderStatus) => {
-    switch (status) {
-      case "Pending":
-        return "bg-[#FEF3C7] text-[#D97706]";
-      case "Cancelled":
-        return "bg-[#FCE7F3] text-[#E11D48]";
-      case "Processing":
-        return "bg-[#E0E7FF] text-[#4F46E5]";
-      case "Shipping":
-        return "bg-[#F3E8FF] text-[#A855F7]";
-      case "Delivered":
-        return "bg-[#DCFCE7] text-[#16A34A]";
-      default:
-        return "bg-slate-100 text-slate-600";
-    }
-  };
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return orders.filter(
+      (o) =>
+        (tab === "All" || o.fulfillmentStatus === tab) &&
+        (!q ||
+          o.orderNumber.toLowerCase().includes(q) ||
+          o.customerName.toLowerCase().includes(q) ||
+          o.items.some((i) => i.title.toLowerCase().includes(q)))
+    );
+  }, [orders, search, tab]);
 
-  // Filter & Search Logic
-  const filteredOrders = useMemo(() => {
-    return orders.filter((item) => {
-      const matchesSearch =
-        item.orderId.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        item.customer.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        item.product.toLowerCase().includes(searchTerm.toLowerCase());
-
-      const matchesStatus =
-        selectedStatus === "All" || item.status === selectedStatus;
-
-      return matchesSearch && matchesStatus;
-    });
-  }, [orders, searchTerm, selectedStatus]);
-
-  // Delete Action
-  const handleDelete = (id: string) => {
-    setOrders((prev) => prev.filter((order) => order.id !== id));
+  const changeStatus = (order: OrderItem, status: string) => {
+    updateStatus.mutate(
+      { id: order.id, status: status.toLowerCase() },
+      { onSuccess: () => setViewing(null) }
+    );
   };
 
   return (
-    <div className="min-h-screen  font-sans text-slate-700">
-      <div className=" mx-auto space-y-6">
-        
-        {/* Top Controls: Search Bar & Filter Buttons */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-          {/* Search Input */}
-          <div className="relative w-full sm:w-[320px]">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Search..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full bg-[#E8EDF2] text-slate-800 placeholder-slate-400 pl-10 pr-4 py-2.5 rounded-lg text-sm border-none outline-none focus:ring-2 focus:ring-[#236B9E]/30 transition-all"
-            />
-          </div>
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-800">Orders</h1>
+        <p className="text-sm text-slate-500">Paid orders for your products. Update delivery status as you ship.</p>
+      </div>
 
-          {/* Filter Status Pills */}
-          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-            {filterTabs.map((tab) => {
-              const isActive = selectedStatus === tab;
-              return (
-                <button
-                  key={tab}
-                  onClick={() => setSelectedStatus(tab)}
-                  className={`text-xs px-4 py-1.5 rounded-full font-normal transition-all border ${
-                    isActive
-                      ? "border-slate-500 text-slate-800 bg-white shadow-xs"
-                      : "border-slate-300 text-slate-500 bg-transparent hover:border-slate-400"
-                  }`}
-                >
-                  {tab}
-                </button>
-              );
-            })}
-          </div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap gap-2">
+          {TABS.map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setTab(t)}
+              className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
+                tab === t ? "bg-[#236B9E] text-white" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+              }`}
+            >
+              {t}
+            </button>
+          ))}
         </div>
+        <div className="relative w-full sm:w-72">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search order, customer or product"
+            aria-label="Search orders"
+            className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none focus:border-[#236B9E]"
+          />
+        </div>
+      </div>
 
-        {/* Orders Table Container */}
-        <div className="bg-[#F8FAFC] rounded-2xl border border-slate-200/70 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-center border-collapse min-w-[950px]">
-              {/* Table Head */}
-              <thead>
-                <tr className="border-b border-slate-200 text-xs font-semibold text-slate-500">
-                  <th className="py-4 px-4 w-[11%]">Order ID</th>
-                  <th className="py-4 px-4 w-[16%]">Customer</th>
-                  <th className="py-4 px-4 w-[20%]">Product</th>
-                  <th className="py-4 px-4 w-[9%]">Quantity</th>
-                  <th className="py-4 px-4 w-[12%]">Total Amount</th>
-                  <th className="py-4 px-4 w-[12%]">Order Date</th>
-                  <th className="py-4 px-4 w-[10%]">Status</th>
-                  <th className="py-4 px-4 w-[10%]">Action</th>
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-[#236B9E] text-xs font-semibold text-white">
+              <tr>
+                <th className="px-4 py-3">Order</th>
+                <th className="px-4 py-3">Customer</th>
+                <th className="px-4 py-3">Items</th>
+                <th className="px-4 py-3">Total</th>
+                <th className="px-4 py-3">Date</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3 text-center">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {isLoading ? (
+                <tr>
+                  <td colSpan={7} className="py-12 text-center text-slate-400">
+                    <Loader2 className="mx-auto size-5 animate-spin" />
+                  </td>
                 </tr>
-              </thead>
-
-              {/* Table Body */}
-              <tbody className="divide-y divide-slate-200/80 text-xs">
-                {filteredOrders.length > 0 ? (
-                  filteredOrders.map((item) => (
-                    <tr
-                      key={item.id}
-                      className="hover:bg-slate-50/70 transition-colors"
-                    >
-                      <td className="py-5 px-4 text-slate-500 font-normal">
-                        {item.orderId}
-                      </td>
-                      <td className="py-5 px-4 text-slate-600 font-normal">
-                        {item.customer}
-                      </td>
-                      <td className="py-5 px-4 text-slate-600 font-normal">
-                        {item.product}
-                      </td>
-                      <td className="py-5 px-4 text-slate-600 font-normal">
-                        {item.quantity}
-                      </td>
-                      <td className="py-5 px-4 text-slate-600 font-normal">
-                        {item.totalAmount}
-                      </td>
-                      <td className="py-5 px-4 text-slate-500 font-normal whitespace-nowrap">
-                        {item.orderDate}
-                      </td>
-                      <td className="py-5 px-4">
-                        <span
-                          className={`inline-block px-3.5 py-1 rounded-full text-[11px] font-medium ${getStatusBadgeStyle(
-                            item.status
-                          )}`}
-                        >
-                          {item.status}
-                        </span>
-                      </td>
-                      <td className="py-5 px-4">
-                        <div className="flex items-center justify-center gap-3 text-slate-500">
-                          <button
-                            onClick={() => setViewingOrder(item)}
-                            title="View Details"
-                            className="hover:text-[#236B9E] transition-colors"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => handleDelete(item.id)}
-                            title="Delete Order"
-                            className="hover:text-red-500 transition-colors"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td
-                      colSpan={8}
-                      className="text-center py-10 text-slate-400 text-sm"
-                    >
-                      No orders found matching criteria.
+              ) : isError ? (
+                <tr>
+                  <td colSpan={7} className="py-12 text-center text-red-500">Could not load orders.</td>
+                </tr>
+              ) : filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-12 text-center text-slate-400">
+                    {orders.length === 0 ? "No orders yet. Paid orders for your products will appear here." : "No orders match your filters."}
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((o) => (
+                  <tr key={o.id} className="hover:bg-slate-50/70">
+                    <td className="px-4 py-3 font-semibold text-slate-800">{o.orderNumber}</td>
+                    <td className="px-4 py-3">
+                      <div className="text-slate-800">{o.customerName}</div>
+                      <div className="text-xs text-slate-400">{o.customerEmail}</div>
+                    </td>
+                    <td className="px-4 py-3 text-slate-600">
+                      {o.items.length === 1 ? o.items[0].title : `${o.items[0]?.title} +${o.items.length - 1} more`}
+                      <div className="text-xs text-slate-400">{o.itemsCount} unit{o.itemsCount === 1 ? "" : "s"}</div>
+                    </td>
+                    <td className="px-4 py-3 font-medium">{gbp(o.totalAmount)}</td>
+                    <td className="px-4 py-3 text-slate-600">{formatDate(o.orderDate)}</td>
+                    <td className="px-4 py-3">
+                      <span className={`inline-block rounded-full border px-3 py-0.5 text-xs font-medium ${badge(o.fulfillmentStatus)}`}>
+                        {o.fulfillmentStatus}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      <button
+                        type="button"
+                        onClick={() => setViewing(o)}
+                        aria-label={`View order ${o.orderNumber}`}
+                        className="p-1 text-slate-400 hover:text-[#236B9E]"
+                      >
+                        <Eye className="h-4 w-4" />
+                      </button>
                     </td>
                   </tr>
-                )}
-              </tbody>
-            </table>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {viewing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div role="dialog" aria-modal="true" className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-lg font-bold text-slate-800">Order {viewing.orderNumber}</h2>
+              <button type="button" onClick={() => setViewing(null)} aria-label="Close" className="text-slate-400 hover:text-slate-700">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <dl className="grid grid-cols-2 gap-3 text-sm">
+              <dt className="text-slate-500">Customer</dt>
+              <dd className="font-medium text-slate-800">{viewing.customerName}</dd>
+              <dt className="text-slate-500">Email</dt>
+              <dd className="text-slate-800">{viewing.customerEmail || "—"}</dd>
+              <dt className="text-slate-500">Delivery</dt>
+              <dd className="text-slate-800">{viewing.shippingOption}</dd>
+              <dt className="text-slate-500">Address</dt>
+              <dd className="text-slate-800 whitespace-pre-line">{viewing.shippingAddress || "—"}</dd>
+              <dt className="text-slate-500">Payment</dt>
+              <dd className="text-slate-800">{viewing.paymentStatus}</dd>
+              <dt className="text-slate-500">Ordered</dt>
+              <dd className="text-slate-800">{formatDate(viewing.orderDate)}</dd>
+            </dl>
+            <ul className="mt-4 divide-y divide-slate-100 rounded-lg border border-slate-100">
+              {viewing.items.map((i) => (
+                <li key={i.itemId} className="flex justify-between px-3 py-2 text-sm">
+                  <span>{i.title} × {i.quantity}</span>
+                  <span className="font-medium">{gbp(i.unitPrice * i.quantity)}</span>
+                </li>
+              ))}
+              <li className="flex justify-between px-3 py-2 text-sm font-bold">
+                <span>Total (incl. delivery)</span>
+                <span>{gbp(viewing.totalAmount)}</span>
+              </li>
+            </ul>
+            {NEXT[viewing.fulfillmentStatus].length > 0 && (
+              <div className="mt-5 flex flex-wrap gap-2">
+                {NEXT[viewing.fulfillmentStatus].map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    disabled={updateStatus.isPending}
+                    onClick={() => changeStatus(viewing, s)}
+                    className={`rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-60 ${
+                      s === "Cancelled" ? "border border-red-200 text-red-600 hover:bg-red-50" : "bg-[#236B9E] text-white hover:bg-[#1D5A85]"
+                    }`}
+                  >
+                    Mark as {s}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
-
-        {/* View Order Modal */}
-        {viewingOrder && (
-          <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-            <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6 border border-slate-100 animate-in fade-in zoom-in-95 duration-150">
-              <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                <h3 className="text-base font-bold text-slate-800">
-                  Order Details ({viewingOrder.orderId})
-                </h3>
-                <button
-                  onClick={() => setViewingOrder(null)}
-                  className="text-slate-400 hover:text-slate-600"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="mt-4 space-y-3 text-xs">
-                <div className="flex justify-between py-1 border-b border-slate-100">
-                  <span className="text-slate-400 font-medium">Customer:</span>
-                  <span className="text-slate-700 font-semibold">{viewingOrder.customer}</span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-slate-100">
-                  <span className="text-slate-400 font-medium">Product:</span>
-                  <span className="text-slate-700 font-semibold">{viewingOrder.product}</span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-slate-100">
-                  <span className="text-slate-400 font-medium">Quantity:</span>
-                  <span className="text-slate-700 font-semibold">{viewingOrder.quantity}</span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-slate-100">
-                  <span className="text-slate-400 font-medium">Total Amount:</span>
-                  <span className="text-slate-700 font-semibold">{viewingOrder.totalAmount}</span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-slate-100">
-                  <span className="text-slate-400 font-medium">Order Date:</span>
-                  <span className="text-slate-700 font-semibold">{viewingOrder.orderDate}</span>
-                </div>
-                <div className="flex justify-between py-1 items-center">
-                  <span className="text-slate-400 font-medium">Status:</span>
-                  <span
-                    className={`inline-block px-3 py-0.5 rounded-full text-[11px] font-medium ${getStatusBadgeStyle(
-                      viewingOrder.status
-                    )}`}
-                  >
-                    {viewingOrder.status}
-                  </span>
-                </div>
-              </div>
-
-              <div className="mt-6 flex justify-end">
-                <button
-                  onClick={() => setViewingOrder(null)}
-                  className="px-5 py-2 bg-[#236B9E] hover:bg-[#1D5A85] text-white rounded-lg text-xs font-semibold transition-colors"
-                >
-                  Close
-                </button>          
-              </div>
-            </div>
-          </div>
-        )}
-
-      </div>
+      )}
     </div>
   );
 }

@@ -19,7 +19,8 @@ export function useUpdateOrderStatus() {
       ordersApi.updateOrderStatus(id, status),
     onSuccess: () => {
       toast.success("Order status updated");
-      queryClient.invalidateQueries({ queryKey: ORDERS_QUERY_KEY });
+      // Orders, payments and overview all change with an order status.
+      queryClient.invalidateQueries({ queryKey: ["supplier"] });
     },
     onError: (err: unknown) => {
       toast.error(err instanceof Error ? err.message : "Failed to update order status");

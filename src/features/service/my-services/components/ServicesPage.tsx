@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Plus, Pencil, Trash2, DollarSign, Clock, MapPin, Loader2 } from "lucide-react";
+import { Plus, Pencil, Trash2, PoundSterling, Clock, MapPin, Loader2 } from "lucide-react";
 import AddServiceModal from "./add-service-modal";
 import EditServiceModal from "./edit-service-modal";
 import {
@@ -138,7 +138,7 @@ export default function ServicesPage() {
                     <div className="grid grid-cols-3 gap-3 mb-6">
                       {/* Price Box */}
                       <div className="bg-[#F4F5F6] rounded-lg p-3 text-center flex flex-col items-center justify-center">
-                        <DollarSign className="w-4 h-4 text-slate-400 mb-1" />
+                        <PoundSterling className="w-4 h-4 text-slate-400 mb-1" />
                         <span className="text-[11px] text-slate-400 font-normal mb-0.5">
                           Price
                         </span>

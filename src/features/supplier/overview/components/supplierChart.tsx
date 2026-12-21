@@ -1,296 +1,96 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
 import React, { useState } from "react";
-import {
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-} from "recharts";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useSupplierOverview } from "../hooks/useSupplierOverview";
 
-// ==========================================
-// 1. JSON DATA CONFIGURATION
-// শুধুমাত্র এই JSON টি পরিবর্তন করলেই পুরো Dashboard & Chart আপডেট হবে
-// ==========================================
-export const initialChartsData = {
-  revenueChart: {
-    title: "Revenue",
-    subtitle: "Total estimated value (USD)",
-    timeframeOptions: ["1M", "3M", "6M", "1Y"],
-    selectedTimeframe: "1Y",
-    data: [
-      { month: "Jan", value: 20 },
-      { month: "", value: 20 },
-      { month: "", value: 21 },
-      { month: "", value: 22 },
-      { month: "", value: 22.5 },
-      { month: "Feb", value: 23 },
-      { month: "", value: 24.2 },
-      { month: "", value: 23.5 },
-      { month: "", value: 23.8 },
-      { month: "Mar", value: 24.5 },
-      { month: "", value: 24 },
-      { month: "", value: 25.5 },
-      { month: "", value: 25 },
-      { month: "Apr", value: 26 },
-      { month: "", value: 25 },
-      { month: "", value: 24.5 },
-      { month: "", value: 25.8 },
-      { month: "May", value: 27 },
-      { month: "", value: 28 },
-      { month: "", value: 27.2 },
-      { month: "", value: 28.5 },
-      { month: "Jun", value: 29 },
-      { month: "", value: 28.2 },
-      { month: "", value: 29.5 },
-      { month: "", value: 28.2 },
-      { month: "Jul", value: 28.5 },
-      { month: "", value: 27.5 },
-      { month: "", value: 28.5 },
-      { month: "", value: 29.8 },
-      { month: "Aug", value: 29.5 },
-      { month: "", value: 29.8 },
-      { month: "", value: 29.2 },
-      { month: "", value: 31.5 },
-      { month: "Sep", value: 32.5 },
-      { month: "", value: 32.5 },
-      { month: "", value: 32 },
-      { month: "", value: 34 },
-      { month: "Oct", value: 33.5 },
-      { month: "", value: 34.5 },
-      { month: "", value: 35.5 },
-      { month: "", value: 36.5 },
-      { month: "Nov", value: 38 },
-      { month: "", value: 37.5 },
-      { month: "", value: 36.5 },
-      { month: "", value: 37.5 },
-      { month: "Dec", value: 36.8 },
-    ],
-  },
-  topProducts: {
-    title: "Top 5 Products",
-    data: [
-      {
-        name: "Mobile Hoist System",
-        value: 890,
-        color: "#00E610", // Bright Green
-      },
-      {
-        name: "Folding Walking Frame",
-        value: 313,
-        color: "#2870AE", // Slate Blue
-      },
-      {
-        name: "Adjustable Bath Seat",
-        value: 313,
-        color: "#243746", // Dark Slate Navy
-      },
-      {
-        name: "Lightweight Wheelchair",
-        value: 720,
-        color: "#FF8C00", // Vibrant Orange
-      },
-      {
-        name: "Electric Hospital Bed",
-        value: 313,
-        color: "#E600E6", // Magenta / Neon Pink
-      },
-    ],
-  },
-};
+const gbp = (n: number) =>
+  new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", maximumFractionDigits: 0 }).format(n || 0);
 
-// ==========================================
-// 2. TYPES
-// ==========================================
-export type ChartsDataType = typeof initialChartsData;
+const RANGES = [
+  { id: "3", label: "3M" },
+  { id: "6", label: "6M" },
+  { id: "12", label: "1Y" },
+] as const;
 
-interface AnalyticsChartsProps {
-  data?: ChartsDataType;
-}
+/** Monthly revenue and order count from real paid orders. */
+export default function DynamicDashboard() {
+  const { data, isLoading } = useSupplierOverview();
+  const [range, setRange] = useState<"3" | "6" | "12">("6");
+  const [metric, setMetric] = useState<"revenue" | "orders">("revenue");
 
-// ==========================================
-// 3. CUSTOM TOOLTIP FOR REVENUE
-// ==========================================
-interface TooltipProps {
-  active?: boolean;
-  payload?: Array<{ value: number }>;
-  label?: string;
-}
-
-const CustomRevenueTooltip = ({ active, payload, label }: TooltipProps) => {
-  if (active && payload && payload.length) {
-    return (
-      <div className="bg-white border border-slate-200/80 shadow-md rounded-md px-2.5 py-1.5 text-center">
-        <p className="text-[10px] text-slate-400 font-medium leading-none mb-1">
-          {label || "Value"}
-        </p>
-        <p className="text-xs font-bold text-slate-800 leading-none">
-          ${payload[0].value}K
-        </p>
-      </div>
-    );
-  }
-  return null;
-};
-
-// ==========================================
-// 4. MAIN COMPONENT
-// ==========================================
-export default function AnalyticsCharts({
-  data = initialChartsData,
-}: AnalyticsChartsProps) {
-  const [selectedRange, setSelectedRange] = useState(
-    data.revenueChart.selectedTimeframe
-  );
+  const points = (data?.monthly ?? []).slice(-Number(range));
+  const hasData = points.some((p) => p.revenue > 0 || p.orders > 0);
 
   return (
-    <div className="w-full p-4 sm:p-6 md:p-8 font-sans">
-      <div className="mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        
-        {/* LEFT CARD: REVENUE AREA CHART */}
-        <div className="lg:col-span-8 bg-white rounded-2xl p-6 sm:p-7 border border-slate-100 shadow-[0_4px_20px_rgba(0,0,0,0.02)]">
-          {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-            <div>
-              <h2 className="text-xl font-bold text-[#1E293B]">
-                {data.revenueChart.title}
-              </h2>
-              <p className="text-xs text-slate-400 font-medium mt-0.5">
-                {data.revenueChart.subtitle}
-              </p>
-            </div>
-
-            {/* Timeframe Filter Buttons */}
-            <div className="flex items-center gap-1.5 self-start sm:self-auto">
-              {data.revenueChart.timeframeOptions.map((period) => {
-                const isActive = selectedRange === period;
-                return (
-                  <button
-                    key={period}
-                    onClick={() => setSelectedRange(period)}
-                    className={`text-xs px-3 py-1 rounded-full font-medium transition-all ${
-                      isActive
-                        ? "bg-[#2563EB] text-white shadow-sm"
-                        : "border border-slate-200 text-slate-400 hover:text-slate-600 bg-white"
-                    }`}
-                  >
-                    {period}
-                  </button>
-                );
-              })}
-            </div>
+    <div className="px-6 pb-6">
+      <Card className="border-none shadow-[0px_4px_6px_0px_rgba(0,0,0,0.05)] rounded-xl">
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <CardTitle className="text-base font-bold text-slate-800">
+              {metric === "revenue" ? "Monthly Revenue" : "Monthly Orders"}
+            </CardTitle>
+            <CardDescription className="text-xs text-slate-400">
+              {metric === "revenue" ? "Paid orders, after platform fees (GBP)" : "Number of paid orders"}
+            </CardDescription>
           </div>
-
-          {/* Area Chart Container */}
-          <div className="h-[340px] w-full mt-2">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart
-                data={data.revenueChart.data}
-                margin={{ top: 20, right: 10, left: -10, bottom: 0 }}
+          <div className="flex flex-wrap gap-2">
+            {(["revenue", "orders"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setMetric(m)}
+                className={`text-xs px-3 py-1 rounded-full font-medium transition-all ${
+                  metric === m ? "bg-cyan-700 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
               >
-                <defs>
-                  <linearGradient id="revenueFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#4A80D4" stopOpacity={0.25} />
-                    <stop offset="100%" stopColor="#4A80D4" stopOpacity={0.03} />
-                  </linearGradient>
-                </defs>
-                <XAxis
-                  dataKey="month"
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: "#94A3B8", fontSize: 11 }}
-                  dy={10}
-                  interval={0}
-                />
-                <YAxis
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: "#94A3B8", fontSize: 11 }}
-                  ticks={[0, 10, 20, 30, 40, 50]}
-                  tickFormatter={(val) => `$${val}K`}
-                />
-                <Tooltip content={<CustomRevenueTooltip />} />
-                <Area
-                  type="monotone"
-                  dataKey="value"
-                  stroke="#4A80D4"
-                  strokeWidth={2}
-                  fillOpacity={1}
-                  fill="url(#revenueFill)"
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* RIGHT CARD: TOP 5 PRODUCTS DONUT CHART */}
-        <div className="lg:col-span-4 bg-white rounded-2xl p-6 sm:p-7 border border-slate-100 shadow-[0_4px_20px_rgba(0,0,0,0.02)] flex flex-col min-h-[445px]">
-          {/* Header */}
-          <h2 className="text-xl font-bold text-[#1E293B] mb-2">
-            {data.topProducts.title}
-          </h2>
-
-          {/* Donut Chart */}
-          <div className="h-[240px] w-full flex items-center justify-center my-auto">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={data.topProducts.data}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={70}
-                  outerRadius={105}
-                  stroke="none"
-                  startAngle={90}
-                  endAngle={-270}
-                >
-                  {data.topProducts.data.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  formatter={(val: any, name: any) => [
-                    `${val} units`,
-                    name,
-                  ]}
-                  contentStyle={{
-                    backgroundColor: "#fff",
-                    borderRadius: "8px",
-                    border: "1px solid #E2E8F0",
-                    fontSize: "12px",
-                  }}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-
-          {/* Product Items Custom Bottom Legend */}
-          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2.5 pt-4">
-            {data.topProducts.data.map((item) => (
-              <div
-                key={item.name}
-                className="flex items-center gap-1.5 text-xs text-slate-500 font-medium"
+                {m === "revenue" ? "Revenue" : "Orders"}
+              </button>
+            ))}
+            <span className="mx-1 w-px bg-slate-200" />
+            {RANGES.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => setRange(r.id)}
+                className={`text-xs px-3 py-1 rounded-full font-medium transition-all ${
+                  range === r.id ? "bg-cyan-700 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
               >
-                <span
-                  className="w-2.5 h-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: item.color }}
-                />
-                <span>{item.name}</span>
-                <span className="font-bold text-slate-800">{item.value}</span>
-              </div>
+                {r.label}
+              </button>
             ))}
           </div>
-        </div>
-
-      </div>
+        </CardHeader>
+        <CardContent>
+          {isLoading ? (
+            <div className="h-[280px] w-full animate-pulse rounded-lg bg-slate-100" />
+          ) : !hasData ? (
+            <div className="flex h-[280px] items-center justify-center text-center text-sm text-slate-400">
+              No paid orders yet. Sales will appear here once customers buy your products.
+            </div>
+          ) : (
+            <div className="h-[280px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={points} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                  <CartesianGrid vertical={false} strokeDasharray="3 3" opacity={0.3} />
+                  <XAxis dataKey="month" tickLine={false} axisLine={false} tickMargin={10} fontSize={12} />
+                  <YAxis
+                    allowDecimals={false}
+                    tickLine={false}
+                    axisLine={false}
+                    fontSize={12}
+                    tickFormatter={(v) => (metric === "revenue" ? gbp(v) : String(v))}
+                  />
+                  <Tooltip formatter={(v) => (metric === "revenue" ? gbp(Number(v)) : String(v))} />
+                  <Bar dataKey={metric} fill="#0e7490" radius={[6, 6, 0, 0]} name={metric === "revenue" ? "Revenue" : "Orders"} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

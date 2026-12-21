@@ -21,17 +21,17 @@ export const initialRevenueData = {
   title: "Revenue",
   selectedPeriod: "June, 2026",
   chartData: [
-    { month: "Jan", revenue: 50, formattedRevenue: "$850" },
-    { month: "Feb", revenue: 185, formattedRevenue: "$3,145" },
-    { month: "Mar", revenue: 135, formattedRevenue: "$2,295" },
-    { month: "Apr", revenue: 95, formattedRevenue: "$1,615" },
-    { month: "May", revenue: 290, formattedRevenue: "$4,930" },
-    { month: "June", revenue: 510, formattedRevenue: "$8,820" },
-    { month: "July", revenue: 420, formattedRevenue: "$7,140" },
-    { month: "Aug", revenue: 400, formattedRevenue: "$6,800" },
-    { month: "Sep", revenue: 640, formattedRevenue: "$10,880" },
-    { month: "Oct", revenue: 460, formattedRevenue: "$7,820" },
-    { month: "Nov", revenue: 270, formattedRevenue: "$4,590" },
+    { month: "Jan", revenue: 50, formattedRevenue: "£850" },
+    { month: "Feb", revenue: 185, formattedRevenue: "£3,145" },
+    { month: "Mar", revenue: 135, formattedRevenue: "£2,295" },
+    { month: "Apr", revenue: 95, formattedRevenue: "£1,615" },
+    { month: "May", revenue: 290, formattedRevenue: "£4,930" },
+    { month: "June", revenue: 510, formattedRevenue: "£8,820" },
+    { month: "July", revenue: 420, formattedRevenue: "£7,140" },
+    { month: "Aug", revenue: 400, formattedRevenue: "£6,800" },
+    { month: "Sep", revenue: 640, formattedRevenue: "£10,880" },
+    { month: "Oct", revenue: 460, formattedRevenue: "£7,820" },
+    { month: "Nov", revenue: 270, formattedRevenue: "£4,590" },
   ],
 };
 
@@ -53,7 +53,7 @@ const CustomTooltip = ({ active, payload, label }: any) => {
             This Month
           </p>
           <p className="text-base font-bold text-foreground my-1 leading-tight">
-            {itemData.formattedRevenue || `$${itemData.revenue * 17}`}
+            {itemData.formattedRevenue || `£${itemData.revenue * 17}`}
           </p>
           <p className="text-[10px] text-muted-foreground font-medium leading-none">
             {label}
@@ -86,7 +86,7 @@ export default function RevenueChartCard({
         chartData: chartResponse.chartData.map((item: any) => ({
           month: item.month,
           revenue: item.totalRevenue,
-          formattedRevenue: `$${Number(item.totalRevenue).toLocaleString()}`,
+          formattedRevenue: `£${Number(item.totalRevenue).toLocaleString()}`,
         })),
       };
     }

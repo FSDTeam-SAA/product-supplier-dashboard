@@ -1,152 +1,118 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { CreditCard, DollarSign, Download, ArrowUpRight } from "lucide-react";
-import { PaymentRecord } from "../types";
+import { CreditCard, PoundSterling, Clock, Loader2 } from "lucide-react";
+import { usePayments } from "../hooks/usePayments";
 
-const initialPayments: PaymentRecord[] = [
-  {
-    id: "1",
-    transactionId: "TXN-984210",
-    orderNumber: "ORD-7821",
-    amount: 340.0,
-    fee: 10.2,
-    netPayout: 329.8,
-    method: "Bank Transfer",
-    status: "Completed",
-    date: "2026-08-25",
-  },
-  {
-    id: "2",
-    transactionId: "TXN-984211",
-    orderNumber: "ORD-7822",
-    amount: 1250.0,
-    fee: 37.5,
-    netPayout: 1212.5,
-    method: "Credit Card (Stripe)",
-    status: "Completed",
-    date: "2026-08-24",
-  },
-  {
-    id: "3",
-    transactionId: "TXN-984212",
-    orderNumber: "ORD-7825",
-    amount: 89.99,
-    fee: 2.7,
-    netPayout: 87.29,
-    method: "Direct Debit",
-    status: "Pending",
-    date: "2026-08-26",
-  },
-];
+const gbp = (n: number) =>
+  new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" }).format(n || 0);
 
+/** Earnings from the supplier's paid orders (one line per order). */
 export function PaymentManagement() {
-  const [payments] = useState<PaymentRecord[]>(initialPayments);
+  const { data: payments = [], isLoading, isError } = usePayments();
 
-  const totalEarnings = payments.reduce((acc, curr) => acc + curr.netPayout, 0);
+  const earned = payments.filter((p) => p.status === "Completed").reduce((s, p) => s + p.netPayout, 0);
+  const pending = payments.filter((p) => p.status === "Pending").reduce((s, p) => s + p.netPayout, 0);
+  const fees = payments.filter((p) => p.status !== "Failed").reduce((s, p) => s + p.fee, 0);
+
+  const cards = [
+    { label: "Earned (delivered orders)", value: gbp(earned), icon: PoundSterling, tone: "bg-emerald-50 text-emerald-600" },
+    { label: "Pending (not yet delivered)", value: gbp(pending), icon: Clock, tone: "bg-amber-50 text-amber-600" },
+    { label: "Platform fees", value: gbp(fees), icon: CreditCard, tone: "bg-sky-50 text-sky-600" },
+  ];
 
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-[#2A6592]">Payments & Payouts</h2>
-          <p className="text-sm text-gray-500">Track earnings, transaction history, and settlement payouts</p>
-        </div>
-        <Button variant="outline" className="flex items-center gap-2 border-gray-200">
-          <Download className="h-4 w-4" />
-          Download Statement
-        </Button>
+    <div className="space-y-6 p-6">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-800">Payments</h1>
+        <p className="text-sm text-slate-500">Money from your paid orders. Customers pay by card through Stripe.</p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card className="p-4 border-gray-100 shadow-sm bg-white">
-          <div className="flex items-center gap-3">
-            <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl">
-              <DollarSign className="h-6 w-6" />
-            </div>
-            <div>
-              <p className="text-xs text-gray-500 font-medium">Total Payout Received</p>
-              <p className="text-xl font-bold text-gray-800">${totalEarnings.toFixed(2)}</p>
-            </div>
-          </div>
-        </Card>
-        <Card className="p-4 border-gray-100 shadow-sm bg-white">
-          <div className="flex items-center gap-3">
-            <div className="p-3 bg-blue-50 text-[#2A6592] rounded-xl">
-              <CreditCard className="h-6 w-6" />
-            </div>
-            <div>
-              <p className="text-xs text-gray-500 font-medium">Processed Transactions</p>
-              <p className="text-xl font-bold text-gray-800">{payments.length}</p>
-            </div>
-          </div>
-        </Card>
-        <Card className="p-4 border-gray-100 shadow-sm bg-white">
-          <div className="flex items-center gap-3">
-            <div className="p-3 bg-amber-50 text-amber-600 rounded-xl">
-              <ArrowUpRight className="h-6 w-6" />
-            </div>
-            <div>
-              <p className="text-xs text-gray-500 font-medium">Pending Settlements</p>
-              <p className="text-xl font-bold text-gray-800">
-                $
-                {payments
-                  .filter((p) => p.status === "Pending")
-                  .reduce((acc, curr) => acc + curr.netPayout, 0)
-                  .toFixed(2)}
-              </p>
-            </div>
-          </div>
-        </Card>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        {cards.map((c) => {
+          const Icon = c.icon;
+          return (
+            <Card key={c.label} className="border-none shadow-sm">
+              <CardContent className="flex items-center gap-4 p-5">
+                <div className={`rounded-full p-3 ${c.tone}`}>
+                  <Icon className="h-6 w-6" />
+                </div>
+                <div>
+                  <p className="text-xs text-gray-500">{c.label}</p>
+                  <p className="text-xl font-bold text-gray-800">{isLoading ? "…" : c.value}</p>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
       </div>
 
-      <Card className="border-gray-100 shadow-sm">
+      <Card className="border-none shadow-sm">
         <CardHeader>
-          <CardTitle className="text-base font-semibold text-gray-800">Transaction History</CardTitle>
+          <CardTitle className="text-base font-bold text-slate-800">Payment history</CardTitle>
         </CardHeader>
-        <CardContent>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-gray-600">
-              <thead className="bg-[#F8FAFC] text-xs font-semibold text-[#5C7184] uppercase border-b border-gray-100">
+        <CardContent className="overflow-x-auto p-0">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
+              <tr>
+                <th className="px-4 py-3">Order</th>
+                <th className="px-4 py-3">Transaction</th>
+                <th className="px-4 py-3">Amount</th>
+                <th className="px-4 py-3">Fee</th>
+                <th className="px-4 py-3">Net</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Date</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {isLoading ? (
                 <tr>
-                  <th className="px-4 py-3">Transaction ID</th>
-                  <th className="px-4 py-3">Order</th>
-                  <th className="px-4 py-3">Gross Amount</th>
-                  <th className="px-4 py-3">Platform Fee</th>
-                  <th className="px-4 py-3">Net Payout</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Date</th>
+                  <td colSpan={7} className="py-10 text-center text-slate-400">
+                    <Loader2 className="mx-auto size-5 animate-spin" />
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {payments.map((p) => (
-                  <tr key={p.id} className="hover:bg-gray-50/50">
-                    <td className="px-4 py-3 font-semibold text-gray-900">{p.transactionId}</td>
-                    <td className="px-4 py-3 text-[#2A6592]">{p.orderNumber}</td>
-                    <td className="px-4 py-3 font-medium">${p.amount.toFixed(2)}</td>
-                    <td className="px-4 py-3 text-gray-400">-${p.fee.toFixed(2)}</td>
-                    <td className="px-4 py-3 font-bold text-emerald-600">${p.netPayout.toFixed(2)}</td>
+              ) : isError ? (
+                <tr>
+                  <td colSpan={7} className="py-10 text-center text-red-500">Could not load payments.</td>
+                </tr>
+              ) : payments.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-10 text-center text-slate-400">No payments yet.</td>
+                </tr>
+              ) : (
+                payments.map((p) => (
+                  <tr key={p.id}>
+                    <td className="px-4 py-3 font-semibold text-slate-800">{p.orderNumber}</td>
+                    <td className="max-w-[160px] truncate px-4 py-3 text-xs text-slate-500" title={p.transactionId}>
+                      {p.transactionId}
+                    </td>
+                    <td className="px-4 py-3">{gbp(p.amount)}</td>
+                    <td className="px-4 py-3 text-slate-500">{gbp(p.fee)}</td>
+                    <td className="px-4 py-3 font-bold text-emerald-600">{gbp(p.netPayout)}</td>
                     <td className="px-4 py-3">
                       <Badge
                         variant="outline"
                         className={
                           p.status === "Completed"
-                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                            : "bg-amber-50 text-amber-700 border-amber-200"
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                            : p.status === "Pending"
+                              ? "border-amber-200 bg-amber-50 text-amber-700"
+                              : "border-red-200 bg-red-50 text-red-600"
                         }
                       >
-                        {p.status}
+                        {p.status === "Failed" ? "Cancelled" : p.status}
                       </Badge>
                     </td>
-                    <td className="px-4 py-3 text-gray-500">{p.date}</td>
+                    <td className="px-4 py-3 text-slate-500">
+                      {new Date(p.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                    </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                ))
+              )}
+            </tbody>
+          </table>
         </CardContent>
       </Card>
     </div>

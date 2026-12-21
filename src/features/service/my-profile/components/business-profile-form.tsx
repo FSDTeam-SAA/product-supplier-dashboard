@@ -1,11 +1,14 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { Pencil, Check, Wand2 } from "lucide-react";
+import { Pencil, Check, Wand2, Loader2, Camera } from "lucide-react";
+import { useMyProfile, useUpdateProfile } from "../hooks/useMyProfile";
+import myProfileApi from "../api/my-profile.api";
+import { toast } from "sonner";
 
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -27,12 +30,24 @@ const formSchema = z.object({
     .min(10, "Description must be at least 10 characters."),
   emailAddress: z.string().email("Please enter a valid email address."),
   phoneNumber: z.string().min(6, "Please enter a valid phone number."),
-  website: z.string().url("Please enter a valid URL (e.g. https://domain.com)"),
-  serviceCoverageArea: z.string().min(2, "Coverage area is required."),
-  businessRegistrationNumber: z
+  // Accepts "mycompany.co.uk" — https:// is added on save.
+  website: z
     .string()
-    .min(2, "Registration number is required."),
+    .trim()
+    .refine(
+      (v) => !v || /^(https?:\/\/)?[^\s.\/]+(\.[^\s.\/]+)+(\/\S*)?$/i.test(v),
+      "Please enter a valid website, e.g. www.yourcompany.co.uk"
+    ),
+  serviceCoverageArea: z.string().min(2, "Coverage area is required."),
+  businessRegistrationNumber: z.string(),
 });
+
+const withProtocol = (v: string) => {
+  const s = v.trim();
+  if (!s) return "";
+  return /^https?:\/\//i.test(s) ? s : `https://${s}`;
+};
+const withoutProtocol = (v?: string) => (v || "").replace(/^https?:\/\//i, "").replace(/\/$/, "");
 
 type FormValues = z.infer<typeof formSchema>;
 
@@ -42,30 +57,81 @@ export default function BusinessProfileForm() {
   const [editContactInfo, setEditContactInfo] = useState(false);
   const [editCoverageInfo, setEditCoverageInfo] = useState(false);
 
-  // React Hook Form Setup
+  // The signed-in provider's own profile from the API (no demo data).
+  const { data: profile, isLoading, refetch } = useMyProfile();
+  const updateProfile = useUpdateProfile();
+  const [uploading, setUploading] = useState<"logo" | "coverPhoto" | null>(null);
+  const logoInput = useRef<HTMLInputElement>(null);
+  const coverInput = useRef<HTMLInputElement>(null);
+
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      companyName: "ProTrain UK Ltd",
-      businessDescription:
-        "ProTrain UK is a specialist training provider exclusively serving the care sector. We deliver CQC-compliant training programmes across England and Wales, helping care organisations meet their regulatory obligations while investing in the professional development of their workforce.",
-      emailAddress: "info@protrainuk.co.uk",
-      phoneNumber: "0800 123 456",
-      website: "www.protrainuk.co.uk",
-      serviceCoverageArea: "Nationwide",
-      businessRegistrationNumber: "12345678",
+      companyName: "",
+      businessDescription: "",
+      emailAddress: "",
+      phoneNumber: "",
+      website: "",
+      serviceCoverageArea: "",
+      businessRegistrationNumber: "",
     },
   });
 
-  // Submit Handler (Console logs all data)
-  function onSubmit(values: FormValues) {
-    console.log("=== Profile Form Submitted Successfully ===");
-    console.log(values);
+  useEffect(() => {
+    if (!profile) return;
+    form.reset({
+      companyName: profile.companyName || profile.name || "",
+      businessDescription: profile.bussinessDescription || "",
+      emailAddress: profile.email || "",
+      phoneNumber: profile.phoneNumber || "",
+      website: withoutProtocol(profile.websiteLink),
+      serviceCoverageArea: profile.serviceCoverArea || "",
+      businessRegistrationNumber: profile.bussinessResgistrationNumber || "",
+    });
+  }, [profile, form]);
 
-    // Auto lock edit mode after saving
+  async function onSubmit(values: FormValues) {
+    await updateProfile.mutateAsync({
+      companyName: values.companyName,
+      bussinessDescription: values.businessDescription,
+      email: values.emailAddress,
+      phoneNumber: values.phoneNumber,
+      websiteLink: withProtocol(values.website),
+      serviceCoverArea: values.serviceCoverageArea,
+      bussinessResgistrationNumber: values.businessRegistrationNumber,
+    });
     setEditBusinessInfo(false);
     setEditContactInfo(false);
     setEditCoverageInfo(false);
+  }
+
+  async function uploadImage(kind: "logo" | "coverPhoto", file?: File) {
+    if (!file) return;
+    if (!file.type.startsWith("image/") || file.size > 5 * 1024 * 1024) {
+      toast.error("Please choose an image (JPG, PNG or WebP) under 5 MB.");
+      return;
+    }
+    setUploading(kind);
+    try {
+      await myProfileApi.uploadImage(kind, file);
+      toast.success(kind === "logo" ? "Logo updated" : "Cover photo updated");
+      await refetch();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Upload failed");
+    } finally {
+      setUploading(null);
+    }
+  }
+
+  const displayName = form.watch("companyName") || profile?.companyName || profile?.name || "";
+  const anyEditing = editBusinessInfo || editContactInfo || editCoverageInfo;
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-[300px] items-center justify-center text-slate-500">
+        <Loader2 className="mr-2 size-5 animate-spin" /> Loading your profile…
+      </div>
+    );
   }
 
   return (
@@ -76,18 +142,22 @@ export default function BusinessProfileForm() {
           <Card className="overflow-hidden border-none shadow-[0px_2px_4px_rgba(0,0,0,0.02)] rounded-md bg-[#F4F5F7]">
             {/* Banner Area */}
             <div className="relative h-48 w-full bg-slate-300">
-              <Image
-                src="https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&q=80&w=1200"
-                alt="Banner Image"
-                className="object-cover"
-                fill
-              />
+              {profile?.coverPhoto ? (
+                <Image src={profile.coverPhoto} alt="Cover photo" className="object-cover" fill unoptimized />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-slate-200 to-cyan-50 text-sm text-slate-500">
+                  No cover photo yet
+                </div>
+              )}
+              <input ref={coverInput} type="file" accept="image/*" className="hidden" onChange={(e) => uploadImage("coverPhoto", e.target.files?.[0])} />
               <button
                 type="button"
+                onClick={() => coverInput.current?.click()}
+                disabled={uploading !== null}
                 className="absolute top-4 right-4 size-6 bg-[#363259] hover:bg-[#2c2847] text-white rounded-full flex items-center justify-center transition-all shadow-md z-10"
-                title="Edit Cover Photo"
+                title="Change cover photo"
               >
-                <Pencil className="w-3 h-3" />
+                {uploading === "coverPhoto" ? <Loader2 className="w-3 h-3 animate-spin" /> : <Pencil className="w-3 h-3" />}
               </button>
             </div>
 
@@ -95,28 +165,36 @@ export default function BusinessProfileForm() {
             <div className="px-6 pb-6 relative flex flex-col sm:flex-row items-start sm:items-end gap-4 -mt-16">
               <div className="relative z-10">
                 <div className="relative size-32 rounded-full border-[4px] border-[#F4F5F7] overflow-hidden bg-white shadow-sm shrink-0">
-                  <Image
-                    src="https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&q=80&w=300"
-                    alt="Profile Logo"
-                    fill
-                    className="object-cover"
-                  />
+                  {profile?.logo ? (
+                    <Image src={profile.logo} alt="Company logo" fill className="object-cover" unoptimized />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center bg-[#E5F2FC] text-[#2B6EA6]">
+                      {displayName ? (
+                        <span className="text-4xl font-bold">{displayName.trim().charAt(0).toUpperCase()}</span>
+                      ) : (
+                        <Camera className="size-8" />
+                      )}
+                    </div>
+                  )}
                 </div>
+                <input ref={logoInput} type="file" accept="image/*" className="hidden" onChange={(e) => uploadImage("logo", e.target.files?.[0])} />
                 <button
                   type="button"
+                  onClick={() => logoInput.current?.click()}
+                  disabled={uploading !== null}
                   className="absolute bottom-1 right-1 size-6 bg-[#363259] hover:bg-[#2c2847] text-white rounded-full flex items-center justify-center transition-all shadow-sm ring-[3px] ring-[#F4F5F7]"
-                  title="Edit Logo"
+                  title="Change logo"
                 >
-                  <Pencil className="w-3 h-3" />
+                  {uploading === "logo" ? <Loader2 className="w-3 h-3 animate-spin" /> : <Pencil className="w-3 h-3" />}
                 </button>
               </div>
 
               <div className="text-left mb-2">
                 <h1 className="text-xl font-bold text-[#334155]">
-                  ProTrain UK Ltd
+                  {displayName || "Your business name"}
                 </h1>
                 <p className="text-[13px] text-[#64748B] font-medium">
-                  Training Center
+                  Service Provider
                 </p>
               </div>
             </div>
@@ -330,6 +408,19 @@ export default function BusinessProfileForm() {
               />
             </div>
           </Card>
+
+          {anyEditing && (
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={updateProfile.isPending}
+                className="inline-flex items-center gap-2 rounded-md bg-[#2B6EA6] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#245e8f] disabled:opacity-60"
+              >
+                {updateProfile.isPending && <Loader2 className="size-4 animate-spin" />}
+                Save Changes
+              </button>
+            </div>
+          )}
         </form>
       </Form>
     </div>

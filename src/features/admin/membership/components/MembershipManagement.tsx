@@ -92,7 +92,7 @@ export function MembershipManagement() {
                 <CardTitle className="text-lg font-bold text-gray-800">{plan.name}</CardTitle>
               </div>
               <div className="flex items-baseline gap-1 mt-2">
-                <span className="text-3xl font-extrabold text-[#2A6592]">${plan.price}</span>
+                <span className="text-3xl font-extrabold text-[#2A6592]">£{plan.price}</span>
                 <span className="text-xs text-gray-500 font-medium">/{plan.billingCycle}</span>
               </div>
               <p className="text-xs text-gray-500 mt-1">

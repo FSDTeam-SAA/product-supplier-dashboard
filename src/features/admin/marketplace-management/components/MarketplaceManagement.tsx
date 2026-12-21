@@ -122,7 +122,7 @@ export function MarketplaceManagement() {
                     <td className="px-4 py-3 font-semibold text-gray-900">{item.name}</td>
                     <td className="px-4 py-3 text-gray-500">{item.category}</td>
                     <td className="px-4 py-3 text-[#2A6592]">{item.supplier}</td>
-                    <td className="px-4 py-3 font-medium text-gray-900">${item.price.toFixed(2)}</td>
+                    <td className="px-4 py-3 font-medium text-gray-900">£{item.price.toFixed(2)}</td>
                     <td className="px-4 py-3">{item.stock} in stock</td>
                     <td className="px-4 py-3">
                       <Badge
